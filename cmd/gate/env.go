@@ -29,10 +29,18 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	numbers := map[string]int{
 		"IDLE_TIMEOUT": 300, "STARTUP_TIMEOUT": 180, "CONNECTION_IDLE_TIMEOUT": 600,
 	}
+	xeRuntime := getenv("XE_SERVE_RUNTIME")
+	xeEnabled := profile == "persistent-proxy" && (xeRuntime != "" || getenv("XE_SERVE_PROXY_PORT") != "" || getenv("XE_SERVE_PORT") != "")
 	if profile == "persistent-proxy" {
 		for key, fallback := range map[string]int{"LLAMA_PROXY_PORT": 4667, "WHISPER_PROXY_PORT": 4670, "LLAMA_ARG_PORT": 9668, "WHISPER_PORT": 9670} {
 			numbers[key] = fallback
 		}
+	}
+	if xeEnabled {
+		if xeRuntime == "" || getenv("XE_SERVE_PROXY_PORT") == "" || getenv("XE_SERVE_PORT") == "" {
+			return Config{}, fmt.Errorf("XE_SERVE_RUNTIME, XE_SERVE_PROXY_PORT and XE_SERVE_PORT must be set together")
+		}
+		numbers["XE_SERVE_PROXY_PORT"], numbers["XE_SERVE_PORT"] = 0, 0
 	}
 	for key, fallback := range numbers {
 		n, err := strconv.Atoi(value(key, strconv.Itoa(fallback)))
@@ -47,6 +55,9 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 			{Name: "llama", RuntimeName: value("LLAMA_RUNTIME", "llama-runtime"), ListenHost: host, ListenPort: numbers["LLAMA_PROXY_PORT"], UpstreamPort: numbers["LLAMA_ARG_PORT"], HealthPath: "/health"},
 			{Name: "whisper", RuntimeName: value("WHISPER_RUNTIME", "whisper-runtime"), ListenHost: host, ListenPort: numbers["WHISPER_PROXY_PORT"], UpstreamPort: numbers["WHISPER_PORT"], HealthPath: "/health"},
 		}}
+		if xeEnabled {
+			c.PersistentProxy.Backends = append(c.PersistentProxy.Backends, BackendConfig{Name: xeServeBackend, RuntimeName: xeRuntime, ListenHost: host, ListenPort: numbers["XE_SERVE_PROXY_PORT"], UpstreamPort: numbers["XE_SERVE_PORT"], HealthPath: "/health"})
+		}
 	} else {
 		p := &PortHandoffConfig{RuntimeName: getenv("GATE_RUNTIME"), GateName: getenv("GATE_CONTAINER_NAME"), ListenHost: host}
 		if !dockerName(p.RuntimeName) || !dockerName(p.GateName) || strings.EqualFold(p.RuntimeName, p.GateName) {
@@ -156,6 +167,13 @@ func validateConfig(c Config) error {
 				return fmt.Errorf("duplicate backend name, runtime name, or listener port %q", b.Name)
 			}
 			names[b.Name], runtimes[b.RuntimeName], ports[b.ListenPort] = true, true, true
+			if b.Name == xeServeBackend {
+				for _, peer := range c.PersistentProxy.Backends {
+					if b.UpstreamPort == peer.ListenPort || (peer.Name != b.Name && (b.UpstreamPort == peer.UpstreamPort || b.ListenPort == peer.UpstreamPort)) {
+						return fmt.Errorf("xe-serve port collides with backend %q", peer.Name)
+					}
+				}
+			}
 		}
 	}
 	return nil

@@ -18,6 +18,10 @@ The default profile preserves the two existing backends. [The deployment example
 | Gate listener port | `LLAMA_PROXY_PORT=4667` | `WHISPER_PROXY_PORT=4670` |
 | Runtime port | `LLAMA_ARG_PORT=9668` | `WHISPER_PORT=9670` |
 Gate responds locally to GET/HEAD `/health` and `/healthz` without waking runtimes. Real requests start the corresponding runtime, wait for its HTTP `/health`, and proxy bytes. Active connections prevent idle stop. Runtime health is not established by gate's local health response.
+
+An optional third listener enables xe-serve. Set `XE_SERVE_RUNTIME` (container name), `XE_SERVE_PROXY_PORT` (Gate listener), and `XE_SERVE_PORT` (runtime listener) together. With none set, inference stays on the two default backends. Handoff ignores these variables.
+
+A request for xe-serve returns HTTP 503 while llama or Whisper is running or starting, and those routes return 503 while xe-serve is running or starting. Gate does not evict a runtime to serve a competing request. Retry after the normal idle stop. This policy covers starts through the same Gate, not out-of-band container starts. Llama and Whisper retain their existing ability to run together when xe-serve is stopped.
 ## Port handoff
 This profile requires all of the following settings. Application-specific defaults belong to the consumer, not the executable.
 | Variable | Meaning |

@@ -20,6 +20,32 @@ func TestConfigFromEnv(t *testing.T) {
 	}
 }
 
+func TestOptionalXeServeSettings(t *testing.T) {
+	env := map[string]string{"XE_SERVE_RUNTIME": "xe-runtime", "XE_SERVE_PROXY_PORT": "8001", "XE_SERVE_PORT": "9001"}
+	load := func() (Config, error) { return ConfigFromEnv(func(key string) string { return env[key] }) }
+	c, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.PersistentProxy.Backends; len(got) != 3 || got[2] != (BackendConfig{Name: xeServeBackend, RuntimeName: "xe-runtime", ListenHost: "127.0.0.1", ListenPort: 8001, UpstreamPort: 9001, HealthPath: "/health"}) {
+		t.Fatalf("unexpected backends: %+v", got)
+	}
+	for _, invalid := range [][2]string{{"XE_SERVE_RUNTIME", ""}, {"XE_SERVE_RUNTIME", "llama-runtime"}, {"XE_SERVE_RUNTIME", "bad/name"}, {"XE_SERVE_PROXY_PORT", "9668"}, {"XE_SERVE_PORT", "4667"}, {"XE_SERVE_PORT", "9670"}, {"XE_SERVE_PORT", "8001"}, {"XE_SERVE_PORT", "0"}, {"XE_SERVE_PORT", "65536"}} {
+		key, value := invalid[0], invalid[1]
+		previous := env[key]
+		env[key] = value
+		if _, err := load(); err == nil {
+			t.Errorf("accepted %s=%q", key, value)
+		}
+		env[key] = previous
+	}
+	handoff := handoffEnv()
+	handoff["XE_SERVE_PORT"] = "not-a-port"
+	if got, err := ConfigFromEnv(func(key string) string { return handoff[key] }); err != nil || got.PersistentProxy != nil {
+		t.Fatalf("handoff parsed inactive xe settings: %+v, %v", got, err)
+	}
+}
+
 func handoffEnv() map[string]string {
 	return map[string]string{"GATE_PROFILE": "port-handoff", "GATE_RUNTIME": "stream-runtime", "GATE_CONTAINER_NAME": "stream-gate", "GATE_TCP_PORTS": "47984, 47989,48010", "GATE_UDP_PORTS": "47984,48100,48200", "GATE_ACTIVITY_PREFIXES": "stream-, stream_"}
 }

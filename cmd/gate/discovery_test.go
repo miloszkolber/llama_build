@@ -138,18 +138,18 @@ func TestDiscoveryCacheAnswersWithoutWaking(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("runtime did not start")
 	}
-	d.mu.Lock()
+	d.fakeDocker.mu.Lock()
 	starts := d.starts
-	d.mu.Unlock()
+	d.fakeDocker.mu.Unlock()
 	if starts != 1 {
 		t.Fatalf("starts=%d after first request", starts)
 	}
 	// The monitor polls every five seconds; allow two polls plus scheduling slack.
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		d.mu.Lock()
+		d.fakeDocker.mu.Lock()
 		running := d.running
-		d.mu.Unlock()
+		d.fakeDocker.mu.Unlock()
 		if !running {
 			break
 		}
@@ -161,18 +161,18 @@ func TestDiscoveryCacheAnswersWithoutWaking(t *testing.T) {
 	if out := requestGate(t, port, "GET /serverinfo HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"); !strings.Contains(out, "cached-local-address") {
 		t.Fatalf("cached discovery response %q", out)
 	}
-	d.mu.Lock()
+	d.fakeDocker.mu.Lock()
 	starts = d.starts
-	d.mu.Unlock()
+	d.fakeDocker.mu.Unlock()
 	if starts != 1 {
 		t.Fatalf("cached discovery started the runtime: starts=%d", starts)
 	}
 	if out := requestGate(t, port, "GET /other HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"); !strings.Contains(out, "runtime-answer") {
 		t.Fatalf("non-discovery response %q", out)
 	}
-	d.mu.Lock()
+	d.fakeDocker.mu.Lock()
 	starts = d.starts
-	d.mu.Unlock()
+	d.fakeDocker.mu.Unlock()
 	if starts != 2 {
 		t.Fatalf("non-discovery request did not start the runtime: starts=%d", starts)
 	}

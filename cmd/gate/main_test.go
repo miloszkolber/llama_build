@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -100,6 +102,87 @@ func TestPersistentStartRaceAndTimeoutCleanup(t *testing.T) {
 	if d.stops != 1 {
 		t.Fatalf("timeout cleanup stops=%d", d.stops)
 	}
+}
+
+type admissionDocker struct {
+	fakeDocker
+	runtimes map[string]bool
+	inspect  func(string) error
+}
+
+func (d *admissionDocker) Running(_ context.Context, name string) (bool, error) {
+	if d.inspect != nil {
+		if err := d.inspect(name); err != nil {
+			return false, err
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.runtimes[name], nil
+}
+
+func (d *admissionDocker) Start(_ context.Context, name string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.starts++
+	d.runtimes[name] = true
+	return nil
+}
+
+func TestPersistentXeAdmission(t *testing.T) {
+	ready := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ready.Close()
+	port := ready.Listener.Addr().(*net.TCPAddr).Port
+	llama := BackendConfig{Name: "llama", RuntimeName: "llama", UpstreamPort: port, HealthPath: "/health"}
+	whisper := BackendConfig{Name: "whisper", RuntimeName: "whisper", UpstreamPort: port, HealthPath: "/health"}
+	xe := BackendConfig{Name: xeServeBackend, RuntimeName: "xe", UpstreamPort: port, HealthPath: "/health"}
+	c := Config{StartupTimeoutSeconds: 1, ConnectionIdleTimeoutSeconds: 1, PersistentProxy: &PersistentProxyConfig{Backends: []BackendConfig{llama, whisper, xe}}}
+	ctx := context.Background()
+
+	t.Run("running peers block both directions, release permits next startup", func(t *testing.T) {
+		d := &admissionDocker{runtimes: map[string]bool{"llama": true}}
+		s := NewPersistentServer(c, d)
+		if s.acquire(ctx, xe) || d.starts != 0 || d.stops != 0 {
+			t.Fatal("xe admitted against resident llama")
+		}
+		d.runtimes["llama"] = false
+		if !s.acquire(ctx, xe) || s.acquire(ctx, llama) || s.acquire(ctx, whisper) || d.starts != 1 || d.stops != 0 {
+			t.Fatal("unexpected admission or eviction")
+		}
+		s.release(xe.Name)
+		d.runtimes["xe"] = false
+		if !s.acquire(ctx, whisper) || !s.acquire(ctx, llama) {
+			t.Fatal("default coexistence or later admission regressed")
+		}
+	})
+	t.Run("simultaneous cold starts do not both pass", func(t *testing.T) {
+		inspecting := make(chan struct{})
+		resume := make(chan struct{})
+		d := &admissionDocker{runtimes: map[string]bool{}, inspect: func(name string) error {
+			if name == "llama" {
+				close(inspecting)
+				<-resume
+			}
+			return nil
+		}}
+		s := NewPersistentServer(c, d)
+		got := make(chan bool, 1)
+		go func() { got <- s.acquire(ctx, xe) }()
+		<-inspecting
+		blocked := !s.acquire(ctx, llama)
+		close(resume)
+		if !<-got || !blocked || d.starts != 1 || d.stops != 0 {
+			t.Fatal("conflicting cold request was not rejected")
+		}
+	})
+	t.Run("inspect errors fail closed", func(t *testing.T) {
+		d := &admissionDocker{runtimes: map[string]bool{}, inspect: func(string) error { return io.ErrUnexpectedEOF }}
+		if NewPersistentServer(c, d).acquire(ctx, xe) || d.starts != 0 {
+			t.Fatal("started with uncertain peer status")
+		}
+	})
 }
 
 func TestPersistentStartRaceDoesNotStopExternallyStartedRuntime(t *testing.T) {

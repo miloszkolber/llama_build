@@ -393,6 +393,9 @@ type persistentState struct {
 	stopping bool
 	done     chan struct{}
 }
+
+const xeServeBackend = "xe-serve"
+
 type PersistentServer struct {
 	config    Config
 	docker    Docker
@@ -553,9 +556,23 @@ func (s *PersistentServer) acquire(ctx context.Context, b BackendConfig) bool {
 		s.mu.Lock()
 		st := s.states[b.Name]
 		if !st.starting && !st.stopping {
+			blocked := false
+			for _, peer := range s.config.PersistentProxy.Backends {
+				if xeConflicts(b, peer) {
+					ps := s.states[peer.Name]
+					if ps.starting || ps.stopping || ps.active > 0 {
+						blocked = true
+						break
+					}
+				}
+			}
+			if blocked {
+				s.mu.Unlock()
+				return false
+			}
 			st.starting, st.done = true, make(chan struct{})
 			s.mu.Unlock()
-			ok := s.start(ctx, b)
+			ok := s.peersStopped(ctx, b) && s.start(ctx, b)
 			s.mu.Lock()
 			st.starting = false
 			close(st.done)
@@ -576,6 +593,29 @@ func (s *PersistentServer) acquire(ctx context.Context, b BackendConfig) bool {
 		case <-wait:
 		}
 	}
+}
+
+func xeConflicts(b, peer BackendConfig) bool {
+	return b.Name != peer.Name && (b.Name == xeServeBackend || peer.Name == xeServeBackend)
+}
+
+// The caller marks its own start under mu before checking the Docker state.
+// Conflicting Gate requests cannot pass between this check and the Docker start.
+func (s *PersistentServer) peersStopped(ctx context.Context, b BackendConfig) bool {
+	for _, peer := range s.config.PersistentProxy.Backends {
+		if !xeConflicts(b, peer) {
+			continue
+		}
+		running, err := s.docker.Running(ctx, peer.RuntimeName)
+		if err != nil && !isNotFound(err) {
+			log.Printf("inspect %s before admitting %s: %v", peer.Name, b.Name, err)
+			return false
+		}
+		if running {
+			return false
+		}
+	}
+	return true
 }
 func (s *PersistentServer) release(name string) {
 	s.mu.Lock()
