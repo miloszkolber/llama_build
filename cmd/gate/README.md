@@ -19,9 +19,9 @@ The default profile preserves the two existing backends. [The deployment example
 | Runtime port | `LLAMA_ARG_PORT=9668` | `WHISPER_PORT=9670` |
 Gate responds locally to GET/HEAD `/health` and `/healthz` without waking runtimes. Real requests start the corresponding runtime, wait for its HTTP `/health`, and proxy bytes. Active connections prevent idle stop. Runtime health is not established by gate's local health response.
 
-An optional third listener enables xe-serve. Set `XE_SERVE_RUNTIME` (container name), `XE_SERVE_PROXY_PORT` (Gate listener), and `XE_SERVE_PORT` (runtime listener) together. With none set, inference stays on the two default backends. Handoff ignores these variables.
+Two independently optional listeners enable xe-serve. Set `XE_SERVE_RUNTIME` (container name), `XE_SERVE_PROXY_PORT` (Gate listener), and `XE_SERVE_PORT` (runtime listener) together. The second listener uses `XE_SERVE_GEMMA_RUNTIME`, `XE_SERVE_GEMMA_PROXY_PORT`, and `XE_SERVE_GEMMA_PORT`. A server runs one model and gets its own runtime container and ports. With neither trio set, inference stays on the two default backends. Handoff ignores these variables.
 
-A request for xe-serve returns HTTP 503 while llama or Whisper is running or starting, and those routes return 503 while xe-serve is running or starting. Gate does not evict a runtime to serve a competing request. Retry after the normal idle stop. This policy covers starts through the same Gate, not out-of-band container starts. Llama and Whisper retain their existing ability to run together when xe-serve is stopped.
+A request for an xe-serve route returns HTTP 503 while any other runtime is running or starting. Requests to other routes also return 503 while an xe-serve runtime is running or starting. Gate does not evict a runtime to serve a competing request. Retry after the normal idle stop. This policy covers starts through the same Gate, not out-of-band container starts. Llama and Whisper retain their existing ability to run together when both xe-serve runtimes are stopped.
 ## Port handoff
 This profile requires all of the following settings. Application-specific defaults belong to the consumer, not the executable.
 | Variable | Meaning |

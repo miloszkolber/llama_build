@@ -46,6 +46,37 @@ func TestOptionalXeServeSettings(t *testing.T) {
 	}
 }
 
+func TestOptionalXeServeGemmaSettings(t *testing.T) {
+	env := map[string]string{"XE_SERVE_GEMMA_RUNTIME": "gemma-runtime", "XE_SERVE_GEMMA_PROXY_PORT": "8002", "XE_SERVE_GEMMA_PORT": "9002"}
+	load := func() (Config, error) { return ConfigFromEnv(func(key string) string { return env[key] }) }
+	c, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.PersistentProxy.Backends; len(got) != 3 || got[2] != (BackendConfig{Name: xeServeGemmaBackend, RuntimeName: "gemma-runtime", ListenHost: "127.0.0.1", ListenPort: 8002, UpstreamPort: 9002, HealthPath: "/health"}) {
+		t.Fatalf("unexpected backends: %+v", got)
+	}
+	env["XE_SERVE_RUNTIME"], env["XE_SERVE_PROXY_PORT"], env["XE_SERVE_PORT"] = "qwen-runtime", "8001", "9001"
+	c, err = load()
+	if err != nil || len(c.PersistentProxy.Backends) != 4 {
+		t.Fatalf("expected both xe-serve routes: %+v, %v", c, err)
+	}
+	for _, invalid := range [][2]string{{"XE_SERVE_GEMMA_RUNTIME", "qwen-runtime"}, {"XE_SERVE_GEMMA_PROXY_PORT", "8001"}, {"XE_SERVE_GEMMA_PROXY_PORT", "9001"}, {"XE_SERVE_GEMMA_PORT", "8001"}, {"XE_SERVE_GEMMA_PORT", "9001"}, {"XE_SERVE_GEMMA_PORT", ""}} {
+		key, value := invalid[0], invalid[1]
+		previous := env[key]
+		env[key] = value
+		if _, err := load(); err == nil {
+			t.Errorf("accepted %s=%q", key, value)
+		}
+		env[key] = previous
+	}
+	env = handoffEnv()
+	env["XE_SERVE_GEMMA_PORT"] = "not-a-port"
+	if got, err := load(); err != nil || got.PersistentProxy != nil {
+		t.Fatalf("handoff parsed inactive xe settings: %+v, %v", got, err)
+	}
+}
+
 func handoffEnv() map[string]string {
 	return map[string]string{"GATE_PROFILE": "port-handoff", "GATE_RUNTIME": "stream-runtime", "GATE_CONTAINER_NAME": "stream-gate", "GATE_TCP_PORTS": "47984, 47989,48010", "GATE_UDP_PORTS": "47984,48100,48200", "GATE_ACTIVITY_PREFIXES": "stream-, stream_"}
 }

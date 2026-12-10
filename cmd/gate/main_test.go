@@ -138,21 +138,27 @@ func TestPersistentXeAdmission(t *testing.T) {
 	llama := BackendConfig{Name: "llama", RuntimeName: "llama", UpstreamPort: port, HealthPath: "/health"}
 	whisper := BackendConfig{Name: "whisper", RuntimeName: "whisper", UpstreamPort: port, HealthPath: "/health"}
 	xe := BackendConfig{Name: xeServeBackend, RuntimeName: "xe", UpstreamPort: port, HealthPath: "/health"}
-	c := Config{StartupTimeoutSeconds: 1, ConnectionIdleTimeoutSeconds: 1, PersistentProxy: &PersistentProxyConfig{Backends: []BackendConfig{llama, whisper, xe}}}
+	gemma := BackendConfig{Name: xeServeGemmaBackend, RuntimeName: "gemma", UpstreamPort: port, HealthPath: "/health"}
+	c := Config{StartupTimeoutSeconds: 1, ConnectionIdleTimeoutSeconds: 1, PersistentProxy: &PersistentProxyConfig{Backends: []BackendConfig{llama, whisper, xe, gemma}}}
 	ctx := context.Background()
 
 	t.Run("running peers block both directions, release permits next startup", func(t *testing.T) {
 		d := &admissionDocker{runtimes: map[string]bool{"llama": true}}
 		s := NewPersistentServer(c, d)
-		if s.acquire(ctx, xe) || d.starts != 0 || d.stops != 0 {
+		if s.acquire(ctx, xe) || s.acquire(ctx, gemma) || d.starts != 0 || d.stops != 0 {
 			t.Fatal("xe admitted against resident llama")
 		}
 		d.runtimes["llama"] = false
-		if !s.acquire(ctx, xe) || s.acquire(ctx, llama) || s.acquire(ctx, whisper) || d.starts != 1 || d.stops != 0 {
+		if !s.acquire(ctx, xe) || s.acquire(ctx, llama) || s.acquire(ctx, whisper) || s.acquire(ctx, gemma) || d.starts != 1 || d.stops != 0 {
 			t.Fatal("unexpected admission or eviction")
 		}
 		s.release(xe.Name)
 		d.runtimes["xe"] = false
+		if !s.acquire(ctx, gemma) || s.acquire(ctx, xe) || s.acquire(ctx, llama) || s.acquire(ctx, whisper) {
+			t.Fatal("Gemma did not gain exclusive access after Qwen stopped")
+		}
+		s.release(gemma.Name)
+		d.runtimes["gemma"] = false
 		if !s.acquire(ctx, whisper) || !s.acquire(ctx, llama) {
 			t.Fatal("default coexistence or later admission regressed")
 		}
@@ -171,7 +177,7 @@ func TestPersistentXeAdmission(t *testing.T) {
 		got := make(chan bool, 1)
 		go func() { got <- s.acquire(ctx, xe) }()
 		<-inspecting
-		blocked := !s.acquire(ctx, llama)
+		blocked := !s.acquire(ctx, gemma) && !s.acquire(ctx, llama)
 		close(resume)
 		if !<-got || !blocked || d.starts != 1 || d.stops != 0 {
 			t.Fatal("conflicting cold request was not rejected")

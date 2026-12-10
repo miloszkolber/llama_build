@@ -394,7 +394,10 @@ type persistentState struct {
 	done     chan struct{}
 }
 
-const xeServeBackend = "xe-serve"
+const (
+	xeServeBackend      = "xe-serve"
+	xeServeGemmaBackend = "xe-serve-gemma"
+)
 
 type PersistentServer struct {
 	config    Config
@@ -596,7 +599,11 @@ func (s *PersistentServer) acquire(ctx context.Context, b BackendConfig) bool {
 }
 
 func xeConflicts(b, peer BackendConfig) bool {
-	return b.Name != peer.Name && (b.Name == xeServeBackend || peer.Name == xeServeBackend)
+	return b.Name != peer.Name && (isXeServe(b) || isXeServe(peer))
+}
+
+func isXeServe(b BackendConfig) bool {
+	return b.Name == xeServeBackend || b.Name == xeServeGemmaBackend
 }
 
 // The caller marks its own start under mu before checking the Docker state.

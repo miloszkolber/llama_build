@@ -10,7 +10,7 @@ Source: [cmd/gate/](../../../cmd/gate/), [gate image](../../../docker/gate.Docke
 
 ### Requirement: Environment-driven persistent proxy
 
-Gate SHALL serve the configured llama and Whisper backends and an optional xe-serve backend from environment settings without requiring or accepting an external JSON configuration file, preserving existing inference defaults when no profile is selected.
+Gate SHALL serve the configured llama and Whisper backends and up to two independently optional xe-serve backends from environment settings without requiring or accepting an external JSON configuration file, preserving existing inference defaults when no profile is selected.
 
 #### Scenario: Default two-backend configuration
 
@@ -21,10 +21,10 @@ Gate SHALL serve the configured llama and Whisper backends and an optional xe-se
 
 #### Scenario: Opt-in xe-serve backend
 
-- **GIVEN** the xe-serve runtime name, listener port and upstream port are supplied
+- **GIVEN** a complete xe-serve or xe-serve Gemma setting trio of runtime name, listener port and upstream port
 - **WHEN** the persistent-proxy profile loads settings
-- **THEN** the third backend uses the same readiness, health without wake and idle lifecycle as the other backends
-- **AND** partial settings, invalid runtime names and port collisions involving xe-serve fail before listeners open or Docker is called
+- **THEN** each configured extra backend uses the same readiness, health without wake and idle lifecycle as the other backends
+- **AND** partial settings, invalid runtime names and port collisions involving either extra backend fail before listeners open or Docker is called
 
 #### Scenario: Obsolete file configuration
 
@@ -132,14 +132,14 @@ Port handoff SHALL optionally cache configured plaintext HTTP discovery response
 
 ### Requirement: Exclusive xe-serve admission
 
-Gate SHALL prevent xe-serve from starting or serving through Gate alongside its configured llama or Whisper runtimes. This policy SHALL NOT change llama and Whisper's existing ability to run together when xe-serve is stopped.
+Gate SHALL prevent any xe-serve runtime from starting or serving through Gate alongside any other configured runtime. This policy SHALL NOT change llama and Whisper's existing ability to run together when no xe-serve runtime is resident.
 
 #### Scenario: Conflicting request
 
-- **GIVEN** xe-serve is running, starting or has active connections through Gate
-- **WHEN** a non-health request arrives on the llama or Whisper listener
-- **THEN** gate returns HTTP 503 without starting the requested runtime or stopping xe-serve
-- **AND** the same protection applies to xe-serve requests during llama or Whisper activity
+- **GIVEN** an xe-serve runtime is running, starting or has active connections through Gate
+- **WHEN** a non-health request arrives on another listener
+- **THEN** gate returns HTTP 503 without starting the requested runtime or stopping the resident runtime
+- **AND** either xe-serve listener also refuses requests while llama or Whisper is active
 
 #### Scenario: Concurrent cold start or uncertain peer status
 
