@@ -27,6 +27,6 @@ jobs:
           rm -f compose/.env compose/models.ini
       - run: bun scripts/check-docs.mjs
       - run: bun test scripts/check-docs.test.mjs
-      - run: bun x --bun @fission-ai/openspec@1.17.0 validate --all --strict
+      - run: bun x --bun @fission-ai/openspec@2.4.2 validate --all --strict
         env:
           OPENSPEC_TELEMETRY: '0'
