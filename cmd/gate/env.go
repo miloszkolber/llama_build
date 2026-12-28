@@ -48,8 +48,9 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 			{Name: "whisper", RuntimeName: value("WHISPER_RUNTIME", "whisper-runtime"), ListenHost: host, ListenPort: numbers["WHISPER_PROXY_PORT"], UpstreamPort: numbers["WHISPER_PORT"], HealthPath: "/health"},
 		}}
 		for _, route := range []struct{ prefix, name string }{{"XE_SERVE", xeServeBackend}, {"XE_SERVE_GEMMA", xeServeGemmaBackend}} {
+			model := getenv(route.prefix+"_MODEL")
 			runtime, listener, upstream := getenv(route.prefix+"_RUNTIME"), getenv(route.prefix+"_PROXY_PORT"), getenv(route.prefix+"_PORT")
-			if runtime == "" && listener == "" && upstream == "" {
+			if runtime == "" && listener == "" && upstream == "" && model == "" {
 				continue
 			}
 			if runtime == "" || listener == "" || upstream == "" {
@@ -63,7 +64,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 			if err != nil {
 				return Config{}, fmt.Errorf("%s_PORT must be an integer", route.prefix)
 			}
-			c.PersistentProxy.Backends = append(c.PersistentProxy.Backends, BackendConfig{Name: route.name, RuntimeName: runtime, ListenHost: host, ListenPort: l, UpstreamPort: u, HealthPath: "/health"})
+			c.PersistentProxy.Backends = append(c.PersistentProxy.Backends, BackendConfig{Name: route.name, Model: model, RuntimeName: runtime, ListenHost: host, ListenPort: l, UpstreamPort: u, HealthPath: "/health"})
 		}
 	} else {
 		p := &PortHandoffConfig{RuntimeName: getenv("GATE_RUNTIME"), GateName: getenv("GATE_CONTAINER_NAME"), ListenHost: host}
@@ -166,11 +167,19 @@ func validateConfig(c Config) error {
 	}
 	if c.PersistentProxy != nil {
 		names, runtimes, ports := map[string]bool{}, map[string]bool{}, map[int]bool{}
+		var models []BackendConfig
 		for _, b := range c.PersistentProxy.Backends {
 			if !dockerName(b.Name) || !dockerName(b.RuntimeName) || b.ListenPort < 1 || b.ListenPort > 65535 || b.UpstreamPort < 1 || b.UpstreamPort > 65535 || !validHealthPath(b.HealthPath) {
 				return fmt.Errorf("invalid persistent backend %q", b.Name)
 			}
-			if names[b.Name] || runtimes[b.RuntimeName] || ports[b.ListenPort] {
+			if b.Model != "" {
+				if !isXeServe(b) || strings.ContainsFunc(b.Model, unicode.IsSpace) {
+					return fmt.Errorf("invalid xe-serve model ID")
+				}
+				models = append(models, b)
+			}
+			shared := b.Model != "" && len(models) == 2 && models[0].ListenPort == b.ListenPort
+			if names[b.Name] || runtimes[b.RuntimeName] || (ports[b.ListenPort] && !shared) {
 				return fmt.Errorf("duplicate backend name, runtime name, or listener port %q", b.Name)
 			}
 			names[b.Name], runtimes[b.RuntimeName], ports[b.ListenPort] = true, true, true
@@ -181,6 +190,9 @@ func validateConfig(c Config) error {
 					}
 				}
 			}
+		}
+		if len(models) != 0 && (len(models) != 2 || models[0].Model == models[1].Model || models[0].ListenPort != models[1].ListenPort) {
+			return fmt.Errorf("shared xe-serve requires two distinct models on the same proxy port")
 		}
 	}
 	return nil

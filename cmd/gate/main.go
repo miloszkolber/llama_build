@@ -34,6 +34,7 @@ type PersistentProxyConfig struct {
 	Backends []BackendConfig `json:"backends"`
 }
 type BackendConfig struct {
+	Model        string `json:"model,omitempty"`
 	Name         string `json:"name"`
 	RuntimeName  string `json:"runtime_name"`
 	ListenHost   string `json:"listen_host"`
@@ -417,22 +418,31 @@ func NewPersistentServer(c Config, d Docker) *PersistentServer {
 }
 
 func (s *PersistentServer) Serve(ctx context.Context) error {
+	var routes []BackendConfig
 	for _, b := range s.config.PersistentProxy.Backends {
+		if b.Model != "" && b.Name == xeServeGemmaBackend {
+			continue // the first xe-serve listener owns both models
+		}
 		l, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", b.ListenHost, b.ListenPort))
 		if err != nil {
 			s.closeListeners()
 			return fmt.Errorf("listen %s: %w", b.Name, err)
 		}
 		s.listeners = append(s.listeners, l)
+		routes = append(routes, b)
 	}
 	// Capture listener ownership before cancellation can clear the shared slice.
 	listeners := append([]net.Listener(nil), s.listeners...)
 	go func() { <-ctx.Done(); s.closeListeners() }()
 	s.wg.Add(1)
 	go func() { defer s.wg.Done(); s.monitor(ctx) }()
-	for i, b := range s.config.PersistentProxy.Backends {
+	for i, b := range routes {
 		s.wg.Add(1)
-		go s.accept(ctx, listeners[i], b)
+		if b.Model != "" {
+			go s.serveModels(ctx, listeners[i])
+		} else {
+			go s.accept(ctx, listeners[i], b)
+		}
 	}
 	<-ctx.Done()
 	s.wg.Wait()
@@ -609,6 +619,7 @@ func isXeServe(b BackendConfig) bool {
 // The caller marks its own start under mu before checking the Docker state.
 // Conflicting Gate requests cannot pass between this check and the Docker start.
 func (s *PersistentServer) peersStopped(ctx context.Context, b BackendConfig) bool {
+	var idlePeer string
 	for _, peer := range s.config.PersistentProxy.Backends {
 		if !xeConflicts(b, peer) {
 			continue
@@ -619,8 +630,21 @@ func (s *PersistentServer) peersStopped(ctx context.Context, b BackendConfig) bo
 			return false
 		}
 		if running {
+			if b.Model == "" || peer.Model == "" {
+				return false
+			}
+			idlePeer = peer.RuntimeName
+		}
+	}
+	if idlePeer != "" {
+		// acquire reserved the new backend before inspection. The peer has
+		// no live requests and cannot acquire or enter idle cleanup meanwhile.
+		if err := s.docker.Stop(ctx, idlePeer); err != nil {
+			log.Printf("stop xe-serve peer %s: %v", idlePeer, err)
 			return false
 		}
+		running, err := s.docker.Running(ctx, idlePeer)
+		return err == nil && !running
 	}
 	return true
 }
@@ -724,6 +748,13 @@ func (s *PersistentServer) monitor(ctx context.Context) {
 			s.mu.Lock()
 			st := s.states[b.Name]
 			due := st.active == 0 && !st.starting && !st.stopping && time.Since(st.last) >= s.config.IdleTimeout()
+			if due && b.Model != "" {
+				for _, peer := range s.config.PersistentProxy.Backends {
+					if peer.Model != "" && s.states[peer.Name].starting {
+						due = false
+					}
+				}
+			}
 			if due {
 				st.stopping = true
 				st.done = make(chan struct{})

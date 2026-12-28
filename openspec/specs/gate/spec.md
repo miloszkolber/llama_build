@@ -24,7 +24,7 @@ Gate SHALL serve the configured llama and Whisper backends and up to two indepen
 - **GIVEN** a complete xe-serve or xe-serve Gemma setting trio of runtime name, listener port and upstream port
 - **WHEN** the persistent-proxy profile loads settings
 - **THEN** each configured extra backend uses the same readiness, health without wake and idle lifecycle as the other backends
-- **AND** partial settings, invalid runtime names and port collisions involving either extra backend fail before listeners open or Docker is called
+- **AND** partial settings, invalid runtime names and port collisions fail before listeners open or Docker is called, except for the explicitly shared xe-serve model listener
 
 #### Scenario: Obsolete file configuration
 
@@ -146,3 +146,21 @@ Gate SHALL prevent any xe-serve runtime from starting or serving through Gate al
 - **WHEN** conflicting requests reach the same Gate concurrently or Docker cannot establish whether a peer is running
 - **THEN** gate serializes admission of conflicting starts and fails closed on uncertain peer status
 - **AND** after the blocking runtime stops through ordinary idle handling, a later request can start the other runtime
+
+### Requirement: Shared xe-serve model routing
+
+Gate SHALL allow two distinct xe-serve model IDs to share one explicitly configured HTTP listener. It MUST keep the two runtimes mutually exclusive and preserve the separate listener behavior without model configuration.
+
+#### Scenario: Discovery and selection
+- **WHEN** a client lists models on the shared listener
+- **THEN** Gate lists both configured IDs without starting a runtime
+- **AND** subsequent inference requests select by JSON model on each request, rejecting unknown models before runtime changes
+
+#### Scenario: Switch between models
+- **WHEN** a request selects the other model while its peer is resident but idle
+- **THEN** Gate stops the peer and confirms it stopped before starting the selected runtime
+- **AND** an active request, startup, shutdown or uncertain peer status prevents switching with HTTP 503
+
+#### Scenario: Invalid shared configuration
+- **WHEN** model IDs are incomplete or duplicate, or the two listener ports differ in model mode
+- **THEN** configuration fails before listeners or runtime changes
