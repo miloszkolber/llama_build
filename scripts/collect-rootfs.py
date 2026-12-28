@@ -22,7 +22,8 @@ def driver_libraries(patterns, cache):
     return list(dict.fromkeys(libraries))
 
 
-def collect(bindir, binary, root, backend="sycl"):
+def collect(bindir, root, *binaries):
+    backend = "sycl"
     root = Path(root)
     app = root / "app"
     app.mkdir(parents=True)
@@ -37,7 +38,8 @@ def collect(bindir, binary, root, backend="sycl"):
         if ".so" in Path(src).name:
             library_dirs.add("/" + str(dst.parent.relative_to(root)))
 
-    copy(Path(bindir) / binary, "/app/" + binary)
+    for binary in binaries:
+        copy(Path(bindir) / binary, "/app/" + binary)
     for lib in Path(bindir).glob("*.so*"):
         copy(lib, "/app/" + lib.name)
     runtime_dirs = []
