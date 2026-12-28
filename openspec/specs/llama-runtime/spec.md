@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Serve llama.cpp inference on Intel GPUs through a minimal shell-free SYCL image with independently verifiable device discovery.
+Serve llama.cpp inference on Intel GPUs through the shared minimal shell-free SYCL server image with independently verifiable device discovery.
 
-Source: [llama image](../../../docker/llama.Dockerfile), [rootfs assembly](../../../scripts/collect-rootfs.py), [probe](../../../cmd/probe/). Checks: final-image smoke checks, SYCL device listing and GPU inference acceptance (embeddings, code, vision, OCR, concurrency). Build checks alone do not establish performance, quality or full-context parity.
+Source: [server image](../../../docker/server.Dockerfile), [rootfs assembly](../../../scripts/collect-rootfs.py), [probe](../../../cmd/probe/). Checks: final-image smoke checks, SYCL device listing and GPU inference acceptance (embeddings, code, vision, OCR, concurrency). Build checks alone do not establish performance, quality or full-context parity.
 
 ## Requirements
 

@@ -19,3 +19,23 @@ func TestProbe(t *testing.T) {
 		t.Fatal("invalid URL accepted")
 	}
 }
+
+func TestSelectKind(t *testing.T) {
+	cases := []struct {
+		arg      string
+		cmdline  string
+		expected string
+	}{
+		{"llama", "/app/whisper-server", "llama"},
+		{"whisper", "/app/llama-server", "whisper"},
+		{"", "/app/whisper-server", "whisper"},
+		{"auto", "/app/whisper-server", "whisper"},
+		{"", "/app/llama-server", "llama"},
+		{"", "", "llama"},
+	}
+	for _, c := range cases {
+		if got := selectKind(c.arg, []byte(c.cmdline)); got != c.expected {
+			t.Fatalf("selectKind(%q, %q) = %q, want %q", c.arg, c.cmdline, got, c.expected)
+		}
+	}
+}

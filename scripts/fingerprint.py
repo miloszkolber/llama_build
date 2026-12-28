@@ -1,9 +1,9 @@
 """Stable fingerprints over image build inputs for rebuild avoidance.
 
 The fingerprint covers everything that can change an image without changing
-its versioned tag: the resolved upstream release, this repository's
+its versioned tag: the resolved upstream releases, this repository's
 build-relevant files, the linux/amd64 digests of the Dockerfile base images,
-and the resolved Intel driver set (llama only). The workflow records it as an
+and the resolved Intel driver set (server only). The workflow records it as an
 OCI label and skips scheduled rebuilds when the published tag already carries
 it.
 
@@ -26,14 +26,12 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD_INPUTS = {
     "gate": ["docker/gate.Dockerfile", "go.mod", "cmd/gate",
              "scripts/resolve.py", ".github/workflows/build.yml"],
-    "llama": ["docker/llama.Dockerfile", "scripts/collect-rootfs.py",
-              "scripts/install-drivers.py", "go.mod", "cmd/probe",
-              "scripts/resolve.py", ".github/workflows/build.yml"],
-    "whisper": ["docker/whisper.Dockerfile", "scripts/collect-rootfs.py",
-                "scripts/apply_whisper_vad_fix.py", "patches/whisper-empty-vad-language.patch",
-                "patches/whisper-empty-vad-auto-language.patch",
-                "go.mod", "cmd/probe", "cmd/whisper",
-                "scripts/resolve.py", ".github/workflows/build.yml"],
+    "server": ["docker/server.Dockerfile", "scripts/collect-rootfs.py",
+               "scripts/install-drivers.py", "scripts/apply_whisper_vad_fix.py",
+               "patches/whisper-empty-vad-language.patch",
+               "patches/whisper-empty-vad-auto-language.patch",
+               "go.mod", "cmd/probe", "cmd/whisper",
+               "scripts/resolve.py", ".github/workflows/build.yml"],
 }
 
 # Documentation that lives beside sources is copied by some Dockerfiles but

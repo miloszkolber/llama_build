@@ -17,26 +17,21 @@ def version(tag):
 
 
 def select(component, releases, explicit=""):
+    """Select a stable release tag. Nightly and prerelease tags never qualify."""
     releases = [r for r in releases if not r.get("draft")]
     if explicit:
-        if not re.fullmatch(r"(?:b\d+|v?\d+\.\d+\.\d+)", explicit):
-            raise ValueError("override must be a release tag, not a branch")
-        matches = [r for r in releases if r["tag_name"] == explicit]
+        if not re.fullmatch(r"v?\d+\.\d+\.\d+", explicit):
+            raise ValueError("override must be a stable release tag, not a branch or prerelease")
+        matches = [r for r in releases if r["tag_name"] == explicit and not r.get("prerelease")]
         if not matches:
-            raise ValueError("release tag not found: " + explicit)
+            raise ValueError("stable release tag not found: " + explicit)
         return matches[0]["tag_name"]
-    # v0.6.0 already exists. Bootstrap on b-tags until the next feature release.
     minimum = (0, 7, 0) if component == "llama" else (1, 9, 5)
     stable = [(version(r["tag_name"]), r["tag_name"]) for r in releases
               if not r.get("prerelease") and version(r["tag_name"]) is not None
               and version(r["tag_name"]) >= minimum]
     if stable:
         return max(stable)[1]
-    if component == "llama":
-        nightly = [(int(r["tag_name"][1:]), r["tag_name"]) for r in releases
-                   if r.get("prerelease") and re.fullmatch(r"b\d+", r["tag_name"])]
-        if nightly:
-            return max(nightly)[1]
     raise ValueError("no eligible upstream release")
 
 
@@ -90,19 +85,8 @@ def emit(values):
                 output.write(f"{key}={value}\n")
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("component", choices=["gate", "llama", "whisper"])
-    parser.add_argument("--tag", default="")
-    args = parser.parse_args()
-    if args.tag and not re.fullmatch(r"(?:b\d+|v?\d+\.\d+\.\d+)", args.tag):
-        parser.error("override must be a release tag")
-    if args.component == "gate":
-        if args.tag:
-            parser.error("gate builds this repository, not an upstream release")
-        emit({"sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(), "tag": "local"})
-        return
-    repo = "ggml-org/" + args.component + ".cpp"
+def resolve_component(component, explicit=""):
+    repo = "ggml-org/" + component + ".cpp"
     releases = api(f"repos/{repo}/releases?per_page=100")
     # Stable releases may be older than the recent prerelease page.
     try:
@@ -110,19 +94,55 @@ def main():
     except HTTPError as err:
         if err.code != 404:
             raise
-    if args.tag:
-        releases.append(api(f"repos/{repo}/releases/tags/{args.tag}"))
-    tag = select(args.component, releases, args.tag)
+    if explicit:
+        releases.append(api(f"repos/{repo}/releases/tags/{explicit}"))
+    tag = select(component, releases, explicit)
     refs = subprocess.check_output(["git", "ls-remote", "https://github.com/" + repo + ".git",
                                     "refs/tags/" + tag, "refs/tags/" + tag + "^{}"], text=True)
     values = dict(line.split()[::-1] for line in refs.splitlines())
     sha = values.get("refs/tags/" + tag + "^{}", values.get("refs/tags/" + tag))
     if not sha or not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("release tag did not resolve to a commit")
-    if args.component == "llama":
-        Path(".build").mkdir(exist_ok=True)
-        Path(".build/drivers.json").write_text(json.dumps(drivers(), indent=2) + "\n")
-    emit({"tag": tag, "sha": sha, "date": datetime.now(timezone.utc).date().isoformat()})
+    return tag, sha
+
+
+def parse_overrides(value):
+    """Parse `--tag llama:v1.2.0,whisper:v1.9.6` into per-component overrides."""
+    overrides = {}
+    if not value:
+        return overrides
+    for part in value.split(","):
+        component, separator, tag = part.partition(":")
+        if not separator or component not in {"llama", "whisper"} or not tag:
+            raise SystemExit("override must be llama:<stable-tag> and/or whisper:<stable-tag>")
+        overrides[component] = tag
+    return overrides
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("component", choices=["gate", "server"])
+    parser.add_argument("--tag", default="")
+    args = parser.parse_args()
+    if args.component == "gate":
+        if args.tag:
+            parser.error("gate builds this repository, not an upstream release")
+        emit({"sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(), "tag": "local"})
+        return
+    overrides = parse_overrides(args.tag)
+    llama_tag, llama_sha = resolve_component("llama", overrides.get("llama", ""))
+    whisper_tag, whisper_sha = resolve_component("whisper", overrides.get("whisper", ""))
+    Path(".build").mkdir(exist_ok=True)
+    Path(".build/drivers.json").write_text(json.dumps(drivers(), indent=2) + "\n")
+    emit({
+        "tag": f"llama-{llama_tag}-whisper-{whisper_tag}",
+        "sha": f"{llama_sha}+{whisper_sha}",
+        "llama_tag": llama_tag,
+        "llama_sha": llama_sha,
+        "whisper_tag": whisper_tag,
+        "whisper_sha": whisper_sha,
+        "date": datetime.now(timezone.utc).date().isoformat(),
+    })
 
 
 if __name__ == "__main__":

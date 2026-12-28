@@ -1,6 +1,6 @@
 services:
   llama-runtime:
-    image: ${REGISTRY}/llama_runtime:latest
+    image: ${REGISTRY}/server:latest
     pull_policy: always
     container_name: llama-runtime
     restart: "no"
@@ -25,13 +25,21 @@ services:
     devices: ["${DRI_RENDER}:${DRI_RENDER}"]
 
   whisper-runtime:
-    image: ${REGISTRY}/whisper_runtime:latest
+    image: ${REGISTRY}/server:latest
     pull_policy: always
     container_name: whisper-runtime
     restart: "no"
     profiles: [runtime]
     network_mode: host
     env_file: .env
+    # The shared server image defaults to llama-server; Whisper runs through
+    # its environment-driven Go entrypoint instead.
+    entrypoint: ["/app/whisper-entrypoint"]
+    environment:
+      XDG_CACHE_HOME: /home/runtime/.cache
+      # Keep the Whisper SYCL backend off the reorder optimization that the
+      # llama example enables; it is not needed for transcription.
+      GGML_SYCL_ENABLE_OPT: "0"
     group_add: ["${RENDER_GID}"]
     read_only: true
     tmpfs: [/tmp]
@@ -39,7 +47,9 @@ services:
     # deliberately stopped runtime as unhealthy.
     healthcheck:
       disable: true
-    volumes: ["${MODELS_DIR}:/models:ro"]
+    volumes:
+      - ${MODELS_DIR}:/models:ro
+      - ${WHISPER_CACHE_DIR}:/home/runtime/.cache
     devices: ["${DRI_RENDER}:${DRI_RENDER}"]
 
   llama:

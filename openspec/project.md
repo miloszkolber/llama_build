@@ -2,13 +2,12 @@
 
 ## Scope
 
-`llama_build` publishes independent, shell-free inference images to GHCR as `latest` plus versioned tags: `gate`, `llama_runtime` (Intel SYCL, no UI) and `whisper_runtime` (Vulkan). Gate starts and stops separate runtime containers so idle GPU access is released.
+`llama_build` publishes independent, shell-free images to GHCR as `latest` plus versioned tags: `gate` and one shared `server` image (Intel SYCL llama.cpp, no UI, and SYCL whisper.cpp with statically linked ggml). Gate starts and stops separate runtime containers so idle GPU access is released.
 
 | Deliverable | Source | Artifact |
 | --- | --- | --- |
 | Gate | `docker/gate.Dockerfile`, `cmd/gate/` | `ghcr.io/miloszkolber/gate` |
-| llama runtime | `docker/llama.Dockerfile`, `scripts/collect-rootfs.py` | `ghcr.io/miloszkolber/llama_runtime` |
-| Whisper runtime | `docker/whisper.Dockerfile`, `cmd/whisper/`, `cmd/probe/` | `ghcr.io/miloszkolber/whisper_runtime` |
+| Server image (llama + whisper) | `docker/server.Dockerfile`, `scripts/collect-rootfs.py`, `cmd/whisper/`, `cmd/probe/` | `ghcr.io/miloszkolber/server` |
 | Deployment example | `compose/` | Remote-image Compose template, not a published artifact |
 
 Upstream inference sources are `ggml-org/llama.cpp` and `ggml-org/whisper.cpp`. Intel GPU dependencies are resolved from release assets and SHA256-verified. Exact versions live in Dockerfiles, `resolve.py`, workflows and OCI labels, not a second inventory here. Mutable base tags and upstream package resolutions mean builds are **not bit-reproducible**.
@@ -20,7 +19,7 @@ Upstream inference sources are `ggml-org/llama.cpp` and `ggml-org/whisper.cpp`. 
 - Keep configuration environment-driven and the repository host-neutral.
 - Make future changes reviewable through requirements, scenarios and evidence.
 
-The gate consumes the host Docker daemon through a mounted socket; socket access is a trust grant, not isolation. Runtimes require Intel DRM devices and the render group. The llama cache mount must be writable by UID 1000.
+The gate consumes the host Docker daemon through a mounted socket; socket access is a trust grant, not isolation. Runtimes require Intel DRM devices and the render group. Runtime cache mounts must be writable by UID 1000.
 
 ## Owners
 

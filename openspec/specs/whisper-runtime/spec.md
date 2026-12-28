@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Serve whisper.cpp transcription on Intel GPUs through a minimal shell-free Vulkan image with environment-driven model, language and VAD selection.
+Serve whisper.cpp transcription on Intel GPUs through the shared minimal shell-free SYCL server image with environment-driven model, language and VAD selection.
 
-Source: [whisper image](../../../docker/whisper.Dockerfile), [entrypoint](../../../cmd/whisper/), [probe](../../../cmd/probe/). Checks: final-image `--help` smoke check and Vulkan transcription acceptance (WAV/MP3 fixtures, VAD behavior). Build checks alone do not establish transcription fidelity.
+Source: [server image](../../../docker/server.Dockerfile), [entrypoint](../../../cmd/whisper/), [probe](../../../cmd/probe/). Checks: final-image `--help` smoke check and SYCL transcription acceptance (WAV/MP3 fixtures, VAD behavior). Build checks alone do not establish transcription fidelity.
 
 ## Requirements
 

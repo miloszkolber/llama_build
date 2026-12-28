@@ -15,8 +15,8 @@ This repository uses [OpenSpec](https://github.com/Fission-AI/OpenSpec) to keep 
 | Capability | Implementation and commands | Verification owner |
 | --- | --- | --- |
 | [Gate](specs/gate/spec.md) | [cmd/gate/](../cmd/gate/), [docker/gate.Dockerfile](../docker/gate.Dockerfile) | Go tests, gate smoke check |
-| [llama runtime](specs/llama-runtime/spec.md) | [docker/llama.Dockerfile](../docker/llama.Dockerfile), [scripts/collect-rootfs.py](../scripts/collect-rootfs.py) | SYCL device listing, embedding/code/vision/OCR acceptance |
-| [Whisper runtime](specs/whisper-runtime/spec.md) | [docker/whisper.Dockerfile](../docker/whisper.Dockerfile), [cmd/whisper/](../cmd/whisper/) | Vulkan transcription checks |
+| [llama runtime](specs/llama-runtime/spec.md) | [docker/server.Dockerfile](../docker/server.Dockerfile), [scripts/collect-rootfs.py](../scripts/collect-rootfs.py) | SYCL device listing, embedding/code/vision/OCR acceptance |
+| [Whisper runtime](specs/whisper-runtime/spec.md) | [docker/server.Dockerfile](../docker/server.Dockerfile), [cmd/whisper/](../cmd/whisper/) | SYCL transcription checks |
 | [Release pipeline](specs/release-pipeline/spec.md) | [.github/workflows](../.github/workflows/), [scripts/resolve.py](../scripts/resolve.py) | Build smoke checks and published digest verification |
 
 Specs state the contract, not a claim that every scenario has been executed. Each spec identifies source and checks. Build checks alone do not establish GPU, performance, quality or idle-release parity.

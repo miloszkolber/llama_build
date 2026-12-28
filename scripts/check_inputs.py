@@ -4,9 +4,9 @@ Compares the fingerprint of the resolved inputs against the fingerprint
 label recorded on the published versioned tag. Fails open: any missing
 tag, missing label, fetch error or non-schedule trigger means build.
 
-The fingerprint covers the resolved upstream release, the component's
+The fingerprint covers the resolved upstream releases, the component's
 build-relevant repository files, the linux/amd64 digests of its Dockerfile
-base images and, for llama, the resolved driver packages. Documentation-only
+base images and, for server, the resolved driver packages. Documentation-only
 repository changes therefore do not republish an unchanged image.
 
 Usage: check_inputs.py <registry-repo> <version-tag>

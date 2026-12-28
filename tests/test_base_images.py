@@ -15,8 +15,7 @@ class ParseTests(unittest.TestCase):
     def test_component_bases(self):
         expected = {
             "gate": {"golang:1.27-bookworm", "gcr.io/distroless/static-debian12:nonroot"},
-            "llama": {"golang:1.27-bookworm", "intel/deep-learning-essentials:2026.2.0-devel-ubuntu24.04"},
-            "whisper": {"golang:1.27-bookworm", "ubuntu:26.04"},
+            "server": {"golang:1.27-bookworm", "intel/deep-learning-essentials:2026.2.0-devel-ubuntu24.04"},
         }
         for component, images in expected.items():
             text = (ROOT / "docker" / (component + ".Dockerfile")).read_text()
@@ -66,7 +65,7 @@ class ReferenceTests(unittest.TestCase):
             base.split_reference("quay.io/example/image:tag")
 
     def test_every_dockerfile_base_is_supported(self):
-        for component in ("gate", "llama", "whisper"):
+        for component in ("gate", "server"):
             text = (ROOT / "docker" / (component + ".Dockerfile")).read_text()
             for image in base.parse_from_images(text):
                 base.split_reference(image)
@@ -77,10 +76,10 @@ class ResolveTests(unittest.TestCase):
         original = base.manifest_digest
         base.manifest_digest = lambda reference: "sha256:" + "0" * 64
         try:
-            resolved = base.resolve("whisper")
+            resolved = base.resolve("server")
         finally:
             base.manifest_digest = original
-        self.assertEqual(set(resolved), {"golang:1.27-bookworm", "ubuntu:26.04"})
+        self.assertEqual(set(resolved), {"golang:1.27-bookworm", "intel/deep-learning-essentials:2026.2.0-devel-ubuntu24.04"})
         self.assertTrue(all(value == "sha256:" + "0" * 64 for value in resolved.values()))
 
 

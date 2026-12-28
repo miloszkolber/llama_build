@@ -1,8 +1,8 @@
 schema: spec-driven
 
 context: |
-  llama_build publishes the gate, Intel SYCL llama_runtime and Vulkan
-  whisper_runtime images. See openspec/project.md for boundaries,
+  llama_build publishes the gate and one shared Intel SYCL server image
+  carrying both llama.cpp and whisper.cpp. See openspec/project.md for boundaries,
   openspec/specs/ for implemented contracts and compose/ for the deployment
   example. Upstream inference projects and host deployment are external
   owners. Publication is not deployment. Build checks alone do not establish
