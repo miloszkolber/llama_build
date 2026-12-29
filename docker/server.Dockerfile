@@ -53,6 +53,15 @@ COPY patches/whisper-empty-vad-language.patch /tmp/whisper-empty-vad-language.pa
 COPY patches/whisper-empty-vad-auto-language.patch /tmp/whisper-empty-vad-auto-language.patch
 COPY scripts/apply_whisper_vad_fix.py /tmp/apply_whisper_vad_fix.py
 RUN python3 /tmp/apply_whisper_vad_fix.py "$WHISPER_SOURCE_SHA" /tmp/whisper-empty-vad-language.patch /tmp/whisper-empty-vad-auto-language.patch
+# Keep the CPU audio decoder on GCC. The Intel build returned silence for
+# multipart MP3 uploads. Test the exact object that goes into whisper-server.
+COPY docker/check-audio.cpp /tmp/check-audio.cpp
+RUN g++ -std=c++17 -O2 -fPIC -ffunction-sections -fdata-sections -DWHISPER_COMMON_FFMPEG \
+      -Iinclude -Iggml/include -Iexamples -c examples/common-whisper.cpp -o /tmp/audio.o \
+    && g++ -std=c++17 -Wl,--gc-sections /tmp/check-audio.cpp /tmp/audio.o -o /tmp/check-audio \
+    && /tmp/check-audio samples/jfk.wav samples/jfk.mp3 \
+    && grep -qx '    common-whisper.cpp' examples/CMakeLists.txt \
+    && sed -i 's|^    common-whisper.cpp$|    /tmp/audio.o|' examples/CMakeLists.txt
 RUN source /opt/intel/oneapi/setvars.sh --force \
     && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icpx \

@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD_INPUTS = {
     "gate": ["docker/gate.Dockerfile", "go.mod", "cmd/gate",
              "scripts/resolve.py", ".github/workflows/build.yml"],
-    "server": ["docker/server.Dockerfile", "scripts/collect-rootfs.py",
+    "server": ["docker/server.Dockerfile", "docker/check-audio.cpp", "scripts/collect-rootfs.py",
                "scripts/install-drivers.py", "scripts/apply_whisper_vad_fix.py",
                "patches/whisper-empty-vad-language.patch",
                "patches/whisper-empty-vad-auto-language.patch",
