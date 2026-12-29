@@ -2,11 +2,11 @@
 
 ### Requirement: Independent scheduled builds
 
-The pipeline SHALL build the gate and the shared server image independently on their configured schedules and inputs, and MUST NOT run an image build for a change that cannot alter an image.
+The pipeline SHALL build only the shared server image, and MUST NOT run an image build for a change that cannot alter an image.
 
 #### Scenario: Build selection
 - **WHEN** the workflow evaluates its trigger
-- **THEN** the daily schedule builds the server image, repository changes or manual dispatch build the selected images, and a manual `release_tag` override selects only the server image with per-upstream stable tags
+- **THEN** the daily schedule builds the server image, relevant changes or manual dispatch build the same image, and a manual `release_tag` override selects only the server image with per-upstream stable tags
 - **AND** pull requests build and check images without publishing
 
 #### Scenario: Documentation-only change
@@ -43,8 +43,8 @@ Publication SHALL push exactly the smoke-checked image under both the `latest` t
 
 #### Scenario: Build-test-publish sequence
 - **WHEN** a non-PR build on the default branch completes its image
-- **THEN** the final-image smoke check runs first (gate `--health`, server `--help` for both servers, plus the ELF loader check for both server binaries), and only then the same local image is tagged and pushed as `latest` plus the versioned tag
-- **AND** the versioned tag combines both upstream release tags for the server image and is the short repository commit for gate
+- **THEN** the final-image smoke check runs first (server `--help` for both servers, plus the ELF loader check for both server binaries), and only then the same local image is tagged and pushed as `latest` plus the versioned tag
+- **AND** the versioned tag combines both upstream release tags for the server image
 - **AND** failed builds leave the published images unchanged
 - **AND** registry digests, not mutable tags, identify exact rollback targets
 

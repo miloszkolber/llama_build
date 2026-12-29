@@ -18,7 +18,7 @@ check_spec.loader.exec_module(check)
 
 # Artifacts the pipeline generates in the build context rather than reading
 # from the repository. The resolved driver document covers their content.
-GENERATED = {"server": {".build/drivers.json"}, "gate": set()}
+GENERATED = {"server": {".build/drivers.json"}}
 
 
 def drivers(compute="26.35.39758.10"):
@@ -37,7 +37,7 @@ class FingerprintTests(unittest.TestCase):
                     repo_inputs="b" * 64, drivers=drivers(),
                     base_images={"ubuntu:26.04": "sha256:" + "1" * 64})
         reference = inputs.fingerprint(**base)
-        for key, value in [("component", "gate"), ("tag", "llama-v0.7.1-whisper-v1.9.5"),
+        for key, value in [("component", "other"), ("tag", "llama-v0.7.1-whisper-v1.9.5"),
                            ("sha", "c" * 40), ("repo_inputs", "d" * 64),
                            ("drivers", drivers("26.40.0")),
                            ("base_images", {"ubuntu:26.04": "sha256:" + "2" * 64})]:
@@ -60,7 +60,6 @@ class RepoInputsTests(unittest.TestCase):
         first = inputs.repo_inputs_digest("server")
         self.assertEqual(first, inputs.repo_inputs_digest("server"))
         self.assertRegex(first, r"^[0-9a-f]{64}$")
-        self.assertNotEqual(first, inputs.repo_inputs_digest("gate"))
 
     def test_documentation_is_not_a_build_input(self):
         for component, entries in sorted(inputs.BUILD_INPUTS.items()):
@@ -98,10 +97,6 @@ class DecideTests(unittest.TestCase):
         for event in ["push", "pull_request", "workflow_dispatch"]:
             skip, _ = check.decide(event, "server", labels, "fp")
             self.assertFalse(skip, event)
-
-    def test_gate_always_builds(self):
-        skip, _ = check.decide("schedule", "gate", {inputs.LABEL: "fp"}, "fp")
-        self.assertFalse(skip)
 
     def test_unknown_or_changed_inputs_build(self):
         self.assertFalse(check.decide("schedule", "server", None, "fp")[0])

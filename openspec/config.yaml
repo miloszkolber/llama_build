@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  llama_build publishes the gate and one shared Intel SYCL server image
+  llama_build consumes Gate from service_build and publishes one shared Intel SYCL server image
   carrying both llama.cpp and whisper.cpp. See openspec/project.md for boundaries,
   openspec/specs/ for implemented contracts and compose/ for the deployment
   example. Upstream inference projects and host deployment are external

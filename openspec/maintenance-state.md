@@ -2,6 +2,10 @@
 
 Repository-owned high-water mark for the scheduled dependency review. It records what was actually reviewed, from which revision, and what remains unverified. It is not an inventory of current versions (those live in the Dockerfiles, `scripts/resolve.py`, workflows and OCI labels) and not a claim that coverage was complete.
 
+## Server cutover, 2026-12-29
+
+Use the single `server` workflow and both stable release labels from now on. Run `52413518514` passed after fixing MP3 decoding. The prior split-image and Vulkan checks below are historical. Gate development and publication moved to `service_build`. No upstream review cursor advanced during the transfer.
+
 ## Run 2026-12-28
 
 - Started from `0cadddf` on `master`, clean. No open Dependabot PRs or alerts. Docker and Actions Dependabot runs `51189328181` and `51189328180` succeeded. The December 22–27 scheduled image workflows succeeded. The latest scheduled llama build skipped unchanged inputs.

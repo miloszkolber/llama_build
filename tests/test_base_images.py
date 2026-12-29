@@ -14,7 +14,6 @@ spec.loader.exec_module(base)
 class ParseTests(unittest.TestCase):
     def test_component_bases(self):
         expected = {
-            "gate": {"golang:1.27-bookworm", "gcr.io/distroless/static-debian12:nonroot"},
             "server": {"golang:1.27-bookworm", "intel/deep-learning-essentials:2026.2.0-devel-ubuntu24.04"},
         }
         for component, images in expected.items():
@@ -65,7 +64,7 @@ class ReferenceTests(unittest.TestCase):
             base.split_reference("quay.io/example/image:tag")
 
     def test_every_dockerfile_base_is_supported(self):
-        for component in ("gate", "server"):
+        for component in ("server",):
             text = (ROOT / "docker" / (component + ".Dockerfile")).read_text()
             for image in base.parse_from_images(text):
                 base.split_reference(image)

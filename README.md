@@ -1,8 +1,8 @@
 # llama_build
 
-Independent, shell-free images on GHCR as `latest` plus versioned tags: `gate` and one shared `server` image carrying Intel SYCL llama.cpp (no UI) and SYCL whisper.cpp with statically linked ggml.
+One shell-free `ghcr.io/miloszkolber/server` image supplies llama.cpp and whisper.cpp with Intel SYCL. Each executable links its own ggml. The two containers share the image, not their lifecycle or compiler caches.
 
-Gate starts runtime containers on demand and stops them when idle to free the GPU. The shared [gate](cmd/gate/README.md) also hands off TCP/UDP ports for streaming from environment alone, with no configuration file.
+[Gate](https://github.com/miloszkolber/service_build/tree/main/gate) starts each runtime on demand and stops it when idle.
 
 Behavior changes follow the [spec-driven workflow](openspec/README.md#working-a-change).
 
@@ -22,16 +22,9 @@ Compose always pulls remote images. Runtimes use read-only root filesystems with
 
 ## Builds
 
-- Server: daily at 02:00 Europe/Warsaw, stable releases only (llama >=v0.7.0, Whisper >=v1.9.5; nightly prereleases never qualify).
-- Gate: push, pull-request or manual builds. No schedule.
+GitHub Actions checks stable llama.cpp and whisper.cpp releases daily at 02:00 Europe/Warsaw. Nightlies and prereleases are excluded. Scheduled builds skip unchanged inputs, including both source revisions, base digests, driver packages and build files. Manual dispatch accepts `llama:v1.2.0,whisper:v1.9.6` or either stable tag alone.
 
-Runs may be delayed. Pushes and pull requests build both images unless the change touched only documentation, planning, documentation-check files or the deployment example, which cannot alter an image. Manual dispatch selects images. Only non-PR runs on the default branch publish.
-
-Each image is built once, smoke-checked, then published as `latest` plus a versioned tag (combined `llama-<tag>-whisper-<tag>` for the server image, or 12-character repository commit for gate). Scheduled runs skip images whose published tag already carries the resolved inputs: both upstream releases, the component's build-relevant files (`scripts/fingerprint.py` holds that list, and a test keeps it covering every Dockerfile source), the linux/amd64 digests of its base images, and, for the server image, the driver packages. A documentation-only commit or deployment-example change therefore never republishes an image, and a same-tag base-image refresh does. Manual rebuilds can still overwrite a versioned tag. Tags keep older release names. OCI labels record source commits and input fingerprints. Use registry digests for exact rollback.
-
-The documentation workflow validates the Compose example on every change that can touch it, so an example-only change is checked without building images.
-
-Intel packages resolve from release assets with SHA256 verification and IGC matched to the compute runtime. Dependabot covers Docker bases and Actions. Upstream compatibility is not guaranteed. A failed resolution, build or smoke check blocks publication of that image. Publication is not atomic across images or tags, and a later failure does not undo an earlier successful push.
+Relevant pushes and pull requests build and smoke-test both entrypoints. Only default-branch non-PR runs publish the tested image as `latest` and `llama-<tag>-whisper-<tag>`. Use the digest for exact rollback. Gate is built separately in `service_build`.
 
 ## Develop
 
@@ -42,7 +35,7 @@ go test ./... && go vet ./...
 python3 -m unittest discover -s tests
 ```
 
-Gate derives from toolkit commit `35aed1c39fac35c04b4aac673f7b584f8b69caae`. Whisper links FFmpeg libraries and its shell-based `--convert` is unsupported. The server image's default entrypoint is llama-server; Whisper containers override the entrypoint with `/app/whisper-entrypoint`. GPU performance, transcription fidelity and idle DRM release need dedicated acceptance tests beyond build checks.
+Whisper links FFmpeg libraries and its shell-based `--convert` is unsupported. The server image's default entrypoint is llama-server; Whisper containers override the entrypoint with `/app/whisper-entrypoint`. GPU performance, transcription fidelity and idle DRM release need dedicated acceptance tests beyond build checks.
 
 ## Documentation
 

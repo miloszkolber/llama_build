@@ -93,8 +93,6 @@ def load_drivers(path):
 
 
 def decide(event, component, published, wanted):
-    if component == "gate":
-        return False, "gate images are untracked; always build"
     if event != "schedule":
         return False, f"explicit {event} trigger; always build"
     if published is None:
@@ -137,7 +135,7 @@ def main(argv):
         base_error = f"{type(error).__name__}: {error}"
     wanted = fingerprint(component, source_tag, source_sha,
                          repo_inputs_digest(component), drivers, base_images)
-    if component == "gate" or event != "schedule":
+    if event != "schedule":
         published = None
     else:
         published = published_labels(registry_repo, tag)

@@ -8,14 +8,14 @@ Source: [server image](../../../docker/server.Dockerfile), [entrypoint](../../..
 
 ## Requirements
 
-### Requirement: Vulkan-only transcription build
+### Requirement: SYCL-only transcription build
 
-The Whisper image SHALL build whisper-server with the Vulkan backend and FFmpeg support, without SYCL code paths.
+The shared server image SHALL build whisper-server with the SYCL backend and FFmpeg support, linking ggml statically, without Vulkan code paths.
 
 #### Scenario: Build flags
-- **WHEN** the Whisper image compiles the resolved whisper.cpp source
-- **THEN** CMake enables `GGML_VULKAN` and `WHISPER_COMMON_FFMPEG`, disables native tuning and dev/test builds, and targets `whisper-server`
-- **AND** no Intel SYCL toolkit stage is part of this image
+- **WHEN** the server image compiles the resolved whisper.cpp source
+- **THEN** CMake enables `GGML_SYCL` with FFmpeg support, 16-bit SYCL math disabled, native tuning disabled and dev/test builds disabled, and targets `whisper-server`
+- **AND** no Vulkan toolkit or driver stage is part of this image
 
 ### Requirement: Shell-free entrypoint with VAD guard
 
@@ -28,13 +28,14 @@ The image entrypoint SHALL translate environment settings into whisper-server ar
 
 ### Requirement: Shell-free read-only runtime
 
-The Whisper runtime SHALL run read-only as UID/GID 1000 with a static probe health check. The deployment example SHALL NOT publish a container health status for it, because the gate owns its lifecycle.
+The Whisper runtime SHALL run through the image's `/app/whisper-entrypoint` override, read-only as UID/GID 1000 with a static probe health check, a writable compiler-cache mount and a read-only models mount. The deployment example SHALL NOT publish a container health status for it, because the gate owns its lifecycle.
 
 #### Scenario: Runtime boundary
 - **WHEN** the published image runs with the example Compose settings
 - **THEN** its entrypoint is `/app/whisper-entrypoint`, its root filesystem is read-only, and a stopped runtime reports no health status instead of a false failure
 - **AND** a container run without the example Compose override still reports its own health through `/app/probe whisper` against `/health`
-- **AND** the models directory is mounted read-only and the render device and group are provided by the host
+- **AND** the compiler cache at `/home/runtime/.cache` is writable by UID 1000 and the models directory is mounted read-only
+- **AND** the render device and group are provided by the host
 - **AND** the unsupported shell-based `--convert` path is not offered
 
 #### Scenario: Transcription accepted through the gate

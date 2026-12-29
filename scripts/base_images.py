@@ -143,8 +143,8 @@ def resolve(component, root=ROOT):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[1] not in {"gate", "server"}:
-        print("usage: base_images.py gate|server", file=sys.stderr)
+    if len(argv) != 2 or argv[1] not in {"server"}:
+        print("usage: base_images.py server", file=sys.stderr)
         return 2
     print(json.dumps(resolve(argv[1]), indent=2, sort_keys=True))
     return 0

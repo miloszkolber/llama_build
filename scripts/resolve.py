@@ -113,7 +113,7 @@ def parse_overrides(value):
         return overrides
     for part in value.split(","):
         component, separator, tag = part.partition(":")
-        if not separator or component not in {"llama", "whisper"} or not tag:
+        if not separator or component not in {"llama", "whisper"} or component in overrides or version(tag) is None:
             raise SystemExit("override must be llama:<stable-tag> and/or whisper:<stable-tag>")
         overrides[component] = tag
     return overrides
@@ -121,14 +121,9 @@ def parse_overrides(value):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("component", choices=["gate", "server"])
+    parser.add_argument("component", choices=["server"])
     parser.add_argument("--tag", default="")
     args = parser.parse_args()
-    if args.component == "gate":
-        if args.tag:
-            parser.error("gate builds this repository, not an upstream release")
-        emit({"sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(), "tag": "local"})
-        return
     overrides = parse_overrides(args.tag)
     llama_tag, llama_sha = resolve_component("llama", overrides.get("llama", ""))
     whisper_tag, whisper_sha = resolve_component("whisper", overrides.get("whisper", ""))

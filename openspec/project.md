@@ -2,11 +2,10 @@
 
 ## Scope
 
-`llama_build` publishes independent, shell-free images to GHCR as `latest` plus versioned tags: `gate` and one shared `server` image (Intel SYCL llama.cpp, no UI, and SYCL whisper.cpp with statically linked ggml). Gate starts and stops separate runtime containers so idle GPU access is released.
+`llama_build` publishes one shell-free SYCL server image. Gate comes from `service_build` and controls separate runtime containers.
 
 | Deliverable | Source | Artifact |
 | --- | --- | --- |
-| Gate | `docker/gate.Dockerfile`, `cmd/gate/` | `ghcr.io/miloszkolber/gate` |
 | Server image (llama + whisper) | `docker/server.Dockerfile`, `scripts/collect-rootfs.py`, `cmd/whisper/`, `cmd/probe/` | `ghcr.io/miloszkolber/server` |
 | Deployment example | `compose/` | Remote-image Compose template, not a published artifact |
 
@@ -14,7 +13,7 @@ Upstream inference sources are `ggml-org/llama.cpp` and `ggml-org/whisper.cpp`. 
 
 ## Goals and boundaries
 
-- Publish minimal independent images with explicit dependencies and smoke checks.
+- Publish a minimal server image with explicit dependencies and smoke checks.
 - Keep the gate device-free and environment-driven; runtimes own GPU access.
 - Keep configuration environment-driven and the repository host-neutral.
 - Make future changes reviewable through requirements, scenarios and evidence.
